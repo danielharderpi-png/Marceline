@@ -1,0 +1,10 @@
+{
+  "github": {
+    "owner": "your-github-username",
+    "repos": ["your-repo-1", "your-repo-2"]
+  },
+  "news_feeds": {
+    "Hugging Face": "https://huggingface.co/blog/feed.xml",
+    "Simon Willison": "https://simonwillison.net/atom/everything/"
+  }
+}

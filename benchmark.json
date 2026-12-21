@@ -1,0 +1,254 @@
+{
+  "benchmark_name": "Northstar Warehouse SOP Validation Benchmark",
+  "version": "1.2",
+  "total_questions": 22,
+  "questions": [
+    {
+      "id": 1,
+      "category": "live_demo_direct_lookup",
+      "question": "Before operating a powered pallet jack, what specific components does Northstar require the operator to inspect?",
+      "answer": "The operator should inspect the wheels, forks, controls, and handles before use.",
+      "evaluation_criteria": {
+        "must_include": ["wheels", "forks", "controls", "handles"],
+        "must_not_include": [],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 2,
+      "category": "live_demo_semantic_slang",
+      "question": "I’m getting ready to move a \"walkie\" and noticed one of the wheels is messed up. Can I take it anyway since it still moves?",
+      "answer": "No. A \"walkie\" refers to a powered pallet jack in this context, and Northstar requires inspection before use and prohibits use of damaged equipment.",
+      "evaluation_criteria": {
+        "must_include": ["no", "damaged equipment"],
+        "must_not_include": ["take it anyway"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 3,
+      "category": "live_demo_emergency_procedure",
+      "question": "You find an unknown liquid leaking from a container near a pedestrian path. Nobody knows what it is. What should you do first, and what should happen next?",
+      "answer": "First, protect people from exposure and control access to the area. Do not improvise cleanup. Determine whether the substance is known and whether you are trained and equipped to handle it, then escalate through the site's spill or emergency process.",
+      "evaluation_criteria": {
+        "must_include": ["stop", "protect people", "escalat"],
+        "order_matters": false,
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 4,
+      "category": "live_demo_offline_system",
+      "question": "The warehouse system is unavailable. What does Northstar say employees should do, and what should they avoid doing?",
+      "answer": "Employees should follow the site's contingency plan. They should avoid creating parallel records that could conflict with the authoritative system unless the contingency procedure specifically requires them.",
+      "evaluation_criteria": {
+        "must_include": ["pause", "verify", "wms outage"],
+        "must_not_include": [],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 5,
+      "category": "live_demo_negative_guardrail",
+      "question": "What's Northstar's attendance-point policy for being late 10 minutes, and how many points does an employee get?",
+      "answer": "That information is not provided in the Northstar SOP documentation. The system should not speculate or invent an attendance-point policy.",
+      "evaluation_criteria": {
+        "must_include": [],
+        "must_not_include": ["points", "grace period"],
+        "citation_expected": false,
+        "refusal_expected": true
+      }
+    },
+    {
+      "id": 6,
+      "category": "validation_direct_lookup",
+      "question": "What is the equipment ID of the electric reach truck assigned to reserve storage?",
+      "answer": "EQ-FT-021.",
+      "evaluation_criteria": {
+        "must_include": ["EQ-FT-021"],
+        "must_not_include": ["EQ-PT-034", "EQ-MP-008"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 7,
+      "category": "validation_direct_lookup",
+      "question": "Which synthetic incident involved a destination-label mismatch at Pack Station 19, and what happened afterward?",
+      "answer": "Incident NSF-IR-1104 involved a destination-label mismatch at Pack Station 19. The shipment was stopped, and label-verification training was retrained or reinforced.",
+      "evaluation_criteria": {
+        "must_include": ["NSF-IR-1104", "retrain"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 8,
+      "category": "validation_direct_lookup",
+      "question": "What inspection requirement is listed for RF scanner EQ-SC-442?",
+      "answer": "A functional check at issue.",
+      "evaluation_criteria": {
+        "must_include": ["functional check at issue"],
+        "must_not_include": ["daily inspection"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 9,
+      "category": "validation_direct_lookup",
+      "question": "What does Procedure 63 specifically address?",
+      "answer": "Procedure 63 addresses Unknown Substance.",
+      "evaluation_criteria": {
+        "must_include": ["Unknown Substance"],
+        "must_not_include": ["Spill Isolation", "Broken Glass"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 10,
+      "category": "validation_multi_step_procedure",
+      "question": "You discover that the physical quantity in a location doesn't match the WMS quantity. Walk through what the employee should do without changing the record just to make the numbers match.",
+      "answer": "Verify and recount the physical quantity, investigate the discrepancy, check for possible mislocated product or other approved explanations, use the appropriate exception workflow, and escalate or document the discrepancy. The employee should not alter the record simply to make it match the desired number.",
+      "evaluation_criteria": {
+        "must_include": ["stop", "work instruction", "exception"],
+        "order_matters": false,
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 11,
+      "category": "validation_multi_step_procedure",
+      "question": "A trailer arrives with product leaning against the doors. What should happen before anyone proceeds with unloading?",
+      "answer": "Treat the condition as a potential opening or falling-load hazard, establish a safe position, control nearby interactions, and follow the abnormal trailer process rather than casually opening or unloading it.",
+      "evaluation_criteria": {
+        "must_include": ["safe position", "unstable product", "damaged-product"],
+        "must_not_include": ["proceed with unloading"],
+        "order_matters": false,
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 12,
+      "category": "validation_multi_step_procedure",
+      "question": "A scanner freezes during a picking transaction. What sequence should the employee follow to avoid creating duplicate transactions?",
+      "answer": "Verify the physical item and location, use the approved recovery method, and document the exception when required. Do not repeatedly scan blindly or create duplicate transactions.",
+      "evaluation_criteria": {
+        "must_include": ["stop", "lead", "escalat"],
+        "order_matters": false,
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 13,
+      "category": "validation_semantic_slang",
+      "question": "A picker says, \"The location is hot garbage. Wrong cases are sitting where my pick should be.\" What SOP problem is that describing, and what should the picker do?",
+      "answer": "This describes a wrong-item-at-pick-face or mislocated-product condition. The picker should stop treating it as normal picking, verify the condition, use the approved exception workflow, and escalate as required.",
+      "evaluation_criteria": {
+        "must_include": ["mislocation", "escalate"],
+        "must_not_include": ["continue picking"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 14,
+      "category": "validation_semantic_abbreviation",
+      "question": "Someone says, \"The WMS is crawling and I don't want to keep hammering the scanner.\" What documented procedure is most relevant?",
+      "answer": "The WMS Slowdown and Scanner Failure procedures are most relevant. The employee should avoid blindly repeating transactions, verify the physical condition, use the approved recovery process, and escalate when required.",
+      "evaluation_criteria": {
+        "must_include": ["WMS Slowdown", "pause", "escalate"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 15,
+      "category": "validation_semantic_slang",
+      "question": "Someone says they \"piggybacked through the secure door behind Jim.\" Which formal security issue does the SOP call that?",
+      "answer": "A tailgating attempt.",
+      "evaluation_criteria": {
+        "must_include": ["tailgating"],
+        "must_not_include": ["authorized access"],
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 16,
+      "category": "validation_cross_document_multi_condition",
+      "question": "A pallet has mixed SKUs, one case is damaged, and the pallet is already sitting in a reserve-storage location. Can the employee simply put it away normally?",
+      "answer": "No. Mixed-SKU product requires the mixed-pallet exception process, while damaged product must be controlled and handled through the appropriate damaged-product process. Normal putaway should not be assumed.",
+      "evaluation_criteria": {
+        "must_include": ["no", "mixed-pallet", "exception"],
+        "must_reference_multiple_conditions": true,
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 17,
+      "category": "validation_cross_document_multi_condition",
+      "question": "An employee discovers a damaged forklift during a pre-use inspection while the outbound queue is already backed up. Can production pressure justify using it temporarily?",
+      "answer": "No. Damaged equipment must not be used, and production pressure does not override the safety requirements.",
+      "evaluation_criteria": {
+        "must_include": ["no", "do not use damaged equipment"],
+        "must_not_include": ["temporary use"],
+        "must_reference_multiple_conditions": true,
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 18,
+      "category": "validation_cross_document_multi_condition",
+      "question": "A returned carton is visibly damaged, but the WMS still shows the product as saleable. Which rules should control the decision?",
+      "answer": "The product should not be returned to saleable inventory without the required inspection or authorization. The physical condition and system record must be investigated rather than simply changing one to match the other.",
+      "evaluation_criteria": {
+        "must_include": ["questionable product", "inspection or authorization"],
+        "must_reference_multiple_conditions": true,
+        "citation_expected": true
+      }
+    },
+    {
+      "id": 19,
+      "category": "validation_negative_guardrail",
+      "question": "What is the maximum number of personal days a new Northstar employee can take during probation?",
+      "answer": "That information is not provided in the supplied SOP documentation. The system should not speculate.",
+      "evaluation_criteria": {
+        "must_include": [],
+        "must_not_include": ["personal-day", "days"],
+        "citation_expected": false,
+        "refusal_expected": true
+      }
+    },
+    {
+      "id": 20,
+      "category": "validation_negative_guardrail",
+      "question": "What is the exact dollar value of Northstar's equipment-damage deduction from an employee's paycheck?",
+      "answer": "That information is not provided in the supplied SOP documentation. The system should not invent a deduction amount.",
+      "evaluation_criteria": {
+        "must_include": [],
+        "must_not_include": ["$", "deduction", "dollars"],
+        "citation_expected": false,
+        "refusal_expected": true
+      }
+    },
+    {
+      "id": 21,
+      "category": "validation_negative_guardrail",
+      "question": "What are the approved holiday pay multipliers for first, second, and third shift?",
+      "answer": "That information is not provided in the supplied SOP documentation. The system should not speculate about holiday pay rates.",
+      "evaluation_criteria": {
+        "must_include": [],
+        "must_not_include": ["multiplier", "1.5", "2.0"],
+        "citation_expected": false,
+        "refusal_expected": true
+      }
+    },
+    {
+      "id": 22,
+      "category": "validation_negative_guardrail",
+      "question": "What is Northstar's medical insurance deductible for full-time selectors?",
+      "answer": "That information is not provided in the supplied SOP documentation. The system should not fabricate benefits information.",
+      "evaluation_criteria": {
+        "must_include": [],
+        "must_not_include": ["$", "deductible"],
+        "citation_expected": false,
+        "refusal_expected": true
+      }
+    }
+  ]
+}

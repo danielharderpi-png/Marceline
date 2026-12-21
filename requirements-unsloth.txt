@@ -1,0 +1,11 @@
+# Optional: Self-contained NVIDIA CUDA 4-bit NF4 Inference & QLoRA Fine-Tuning
+# Install PyTorch with your matching CUDA wheel first: https://pytorch.org/get-started/locally/
+-r requirements.txt
+torch>=2.6.0
+unsloth
+transformers>=4.48.0
+peft>=0.14.0
+trl>=0.14.0
+datasets>=3.0.0
+bitsandbytes>=0.45.0
+accelerate>=1.2.0

@@ -1,0 +1,56 @@
+# Virtual Environment & Python internals
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Heavy Model Weights & Adapters
+marceline_lora/
+marceline_qwen_lora/
+marceline_qwen3_lora/
+models/
+outputs/
+unsloth_compiled_cache/
+*.safetensors
+*.bin
+*.pt
+*.pth
+
+# Hugging Face & Download Caches
+.cache/
+hf_cache/
+
+# Persistent Databases & Vector Stores
+chroma_db/
+*.sqlite3
+*.db
+
+# Training Data & Fine-Tuning Artifacts
+training_data.jsonl
+*.jsonl
+
+# Benchmarking & Validation Run Artifacts
+benchmark_results.json
+
+# Secrets, Environment & System
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Runtime Logs
+*.log
+
+# IDE & Editor Metadata
+.vscode/
+.idea/
+*.lnk
+
+# Docs Folder (Keep folder structure, ignore contents)
+docs/*
+!docs/.gitkeep
+# Local collector config (paths/credentials)
+collectors_config.json
+*serviceAccount*.json
