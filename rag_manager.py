@@ -12,8 +12,8 @@ from docx import Document
 from pypdf import PdfReader
 
 try:
-    import torch
-    from transformers import AutoModel, AutoTokenizer
+    import torch  # pyright: ignore[reportMissingImports]
+    from transformers import AutoModel, AutoTokenizer  # pyright: ignore[reportMissingImports]
     _HAS_TORCH_EMBEDDINGS = True
 except ImportError:
     torch = None
@@ -261,7 +261,7 @@ def sync_docs_folder(collection, folder_path: str = DOCS_DIR) -> dict:
         os.makedirs(folder_path, exist_ok=True)
         return {"added": 0, "purged": 0, "warnings": [], "files": []}
 
-    supported_extensions = ("*.txt", "*.md", "*.pdf", "*.docx")
+    supported_extensions = ("*.txt", "*.md", "*.pdf", "*.docx", ".csv", ".json", ".yaml", ".yml", ".log")
     disk_files = {}
     for ext in supported_extensions:
         for fpath in glob.glob(os.path.join(folder_path, ext)):
