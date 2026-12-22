@@ -19,6 +19,22 @@ BENCH_PROMPT = (
 )
 
 
+def format_readme_row(
+    gpu_name: str,
+    vram_total,
+    backend: str,
+    model: str,
+    peak_vram,
+    tok_s: float,
+    ttft_s: float,
+) -> str:
+    """Format a 6-column Markdown row matching the README.md Benchmarks table."""
+    has_vram = vram_total not in (None, "", "N/A")
+    gpu_label = f"{gpu_name} ({vram_total} GB)" if has_vram else str(gpu_name)
+    vram_label = f"{peak_vram} GB" if peak_vram not in (None, "", "N/A") else "N/A"
+    return f"| {gpu_label} | `{backend}` | `{model}` | {vram_label} | ~{tok_s} tok/s | {ttft_s}s |"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Benchmark a running Marceline instance")
     parser.add_argument("--url", default="http://127.0.0.1:8000", help="Marceline base URL")
@@ -81,7 +97,7 @@ def main() -> int:
 
     print(f"\nStreaming /v1/chat/completions: TTFT={ttft_s}s | ~{est_tokens} tokens | ~{tok_s} tok/s | Peak VRAM={peak_vram} GB")
     print("\nMarkdown row for README.md:")
-    print(f"| {gpu_name} | {vram_total} GB | `{backend}` | `{model}` | {peak_vram} GB | ~{tok_s} tok/s | {ttft_s}s |")
+    print(format_readme_row(gpu_name, vram_total, backend, model, peak_vram, tok_s, ttft_s))
     return 0
 
 

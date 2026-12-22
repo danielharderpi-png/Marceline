@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 os.environ["MARCELINE_SKIP_STARTUP_LOAD"] = "1"
 
 from fastapi.testclient import TestClient  # noqa: E402
+import benchmark_hardware  # noqa: E402
 import collectors  # noqa: E402
 import llm_backend  # noqa: E402
 import rag_manager  # noqa: E402
@@ -117,6 +118,22 @@ class TestMarcelineAPIAndBackends(unittest.TestCase):
     def test_rag_chunking_preserves_content(self):
         chunks = rag_manager.chunk_text("word " * 400, chunk_size=100, overlap=20)
         self.assertGreaterEqual(len(chunks), 4)
+
+    def test_benchmark_readme_row_matches_six_column_table(self):
+        gpu_row = benchmark_hardware.format_readme_row(
+            "RTX 3060 Ti", 8.0, "unsloth", "qwen3:8b", 7.48, 8.0, 2.13
+        )
+        # 6 columns => 7 pipe separators
+        self.assertEqual(gpu_row.count("|"), 7)
+        self.assertIn("RTX 3060 Ti (8.0 GB)", gpu_row)
+        self.assertIn("7.48 GB", gpu_row)
+
+        cpu_row = benchmark_hardware.format_readme_row(
+            "Apple M2", "N/A", "ollama", "qwen3:4b", "N/A", 18.5, 0.9
+        )
+        self.assertEqual(cpu_row.count("|"), 7)
+        self.assertIn("| Apple M2 |", cpu_row)
+        self.assertIn("| N/A |", cpu_row)
 
 
 if __name__ == "__main__":

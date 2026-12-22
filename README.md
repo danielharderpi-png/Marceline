@@ -7,6 +7,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI + SSE](https://img.shields.io/badge/FastAPI-SSE_%2B_OpenAI_v1-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Dual Backend](https://img.shields.io/badge/Backend-Ollama_%7C_Unsloth_4bit-6366F1?style=flat-square)](#quick-start)
+[![CI](https://github.com/danielharderpi-png/Marceline/actions/workflows/ci.yml/badge.svg)](https://github.com/danielharderpi-png/Marceline/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2EA043?style=flat-square)](LICENSE)
 
 </div>
@@ -48,6 +49,8 @@ Measured with `python benchmark_hardware.py` (LLM + RAG embeddings loaded concur
 | GPU | Backend | Model | Peak VRAM | Speed | TTFT |
 | --- | --- | --- | --- | --- | --- |
 | RTX 3060 Ti (8 GB) | `unsloth` | Qwen3 8B 4-bit NF4 + QLoRA + FP16 MiniLM | 7.48 GB | ~8.0 tok/s | 2.13s |
+
+> Running Marceline on another GPU, Apple Silicon, or CPU? Run `python benchmark_hardware.py` and share your row in [Community Hardware Benchmarks (#1)](https://github.com/danielharderpi-png/Marceline/issues/1)!
 
 - **6 GB / Apple Silicon / CPU:** `ollama` + `qwen3:4b` (no PyTorch required)
 - **8 GB (RTX 3060 Ti / 4060):** `ollama` (`qwen3:8b`) or `unsloth` (`MARCELINE_MAX_SEQ_LENGTH=4096`)
