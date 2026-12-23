@@ -2,6 +2,9 @@
 
 import glob
 import hashlib
+import csv
+import io
+from itertools import zip_longest
 import logging
 import os
 import re
@@ -12,8 +15,8 @@ from docx import Document
 from pypdf import PdfReader
 
 try:
-    import torch  # pyright: ignore[reportMissingImports]
-    from transformers import AutoModel, AutoTokenizer  # pyright: ignore[reportMissingImports]
+    import torch
+    from transformers import AutoModel, AutoTokenizer
     _HAS_TORCH_EMBEDDINGS = True
 except ImportError:
     torch = None
@@ -26,8 +29,9 @@ DOCS_DIR = "./docs"
 EMBED_MODEL_DIR = "./models/all-MiniLM-L6-v2"
 MAX_COSINE_DISTANCE = 0.95
 BATCH_SIZE = 64
+PLAIN_TEXT_EXTENSIONS = {".json", ".yaml", ".yml", ".log"}
 ACTIVE_EMBEDDING_BACKEND = "uninitialized"
-
+CSV_BLOCK_WORDS = 300
 
 class LocalAirGapEmbeddings:
     """Offline embedding generator conforming to ChromaDB's EmbeddingFunction interface."""
@@ -146,6 +150,45 @@ def format_table_for_rag(table_text: str) -> str:
 
     return "\n".join(formatted_rows)
 
+def read_text_with_fallback(file_path: str) -> str:
+    with open(file_path, "rb") as f:
+        raw = f.read()
+
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
+def format_csv_for_rag(csv_text: str) -> List[str]:
+    rows = csv.reader(io.StringIO(csv_text, newline=""))
+    headers = [header.strip() for header in next(rows, [])]
+
+    blocks = []
+    block_lines = []
+    block_words = 0
+
+    for cells in rows:
+        if not any(cell.strip() for cell in cells):
+            continue
+
+        pairs = zip_longest(headers, cells, fillvalue="")
+        line = ", ".join(f"{header}: {cell.strip()}" for header, cell in pairs)
+        line_words = len(line.split())
+
+        if block_lines and block_words + line_words > CSV_BLOCK_WORDS:
+            blocks.append("\n".join(block_lines))
+            block_lines = []
+            block_words = 0
+
+        block_lines.append(line)
+        block_words += line_words
+
+    if block_lines:
+        blocks.append("\n".join(block_lines))
+
+    return blocks
+
 def extract_text_from_file(file_path: str) -> Tuple[List[dict], List[str]]:
     ext = os.path.splitext(file_path)[1].lower()
     pages_or_sections = []
@@ -253,6 +296,22 @@ def extract_text_from_file(file_path: str) -> Tuple[List[dict], List[str]]:
                 warnings_list.append(f"'{os.path.basename(file_path)}' contains no text paragraphs.")
         except Exception as e:
             warnings_list.append(f"Failed to read Word document '{os.path.basename(file_path)}': {str(e)}")
+    elif ext == ".csv":
+        try:
+            blocks = format_csv_for_rag(read_text_with_fallback(file_path))
+            for number, block in enumerate(blocks, start=1):
+                pages_or_sections.append({"content": block, "section": f"Rows_block_{number}"})
+            if not blocks:
+                warnings_list.append(f"'{os.path.basename(file_path)}' contains no data rows.")
+        except csv.Error as e:
+            warnings_list.append(f"Failed to parse CSV '{os.path.basename(file_path)}': {e}")
+
+    elif ext in PLAIN_TEXT_EXTENSIONS:
+        chunks = chunk_text(read_text_with_fallback(file_path))
+        for number, chunk in enumerate(chunks, start=1):
+            pages_or_sections.append({"content": chunk, "section": f"Section_{number}"})
+        if not chunks:
+            warnings_list.append(f"'{os.path.basename(file_path)}' is empty.")
 
     return pages_or_sections, warnings_list
 
