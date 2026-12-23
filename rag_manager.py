@@ -261,7 +261,7 @@ def sync_docs_folder(collection, folder_path: str = DOCS_DIR) -> dict:
         os.makedirs(folder_path, exist_ok=True)
         return {"added": 0, "purged": 0, "warnings": [], "files": []}
 
-    supported_extensions = ("*.txt", "*.md", "*.pdf", "*.docx", ".csv", ".json", ".yaml", ".yml", ".log")
+    supported_extensions = ("*.txt", "*.md", "*.pdf", "*.docx", "*.csv", "*.json", "*.yaml", "*.yml", "*.log")
     disk_files = {}
     for ext in supported_extensions:
         for fpath in glob.glob(os.path.join(folder_path, ext)):
