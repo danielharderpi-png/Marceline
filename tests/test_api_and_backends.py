@@ -11,6 +11,7 @@ import collectors  # noqa: E402
 import llm_backend  # noqa: E402
 import rag_manager  # noqa: E402
 import server  # noqa: E402
+import tempfile
 
 
 class FakeBackend(llm_backend.BaseLLMBackend):
@@ -134,7 +135,62 @@ class TestMarcelineAPIAndBackends(unittest.TestCase):
         self.assertEqual(cpu_row.count("|"), 7)
         self.assertIn("| Apple M2 |", cpu_row)
         self.assertIn("| N/A |", cpu_row)
+class TestStructuredFileExtraction(unittest.TestCase):
+    def extract(self, filename, content):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, filename)
+            with open(path, "wb") as f:
+                f.write(content)
+            return rag_manager.extract_text_from_file(path)
 
+    def test_csv_binds_headers_to_values(self):
+        sections, warnings = self.extract("a.csv", b'name,note\nweb,"slow, retry"\n')
+        self.assertEqual(sections[0]["content"], "name: web, note: slow, retry")
+        self.assertEqual(warnings, [])
+
+    def test_large_csv_keeps_headers_on_every_row(self):
+        sections, _ = self.extract("a.csv", b"host,status\n" + b"web,ok\n" * 200)
+        lines = [line for s in sections for line in s["content"].split("\n")]
+        self.assertGreater(len(sections), 1)
+        self.assertEqual(lines, ["host: web, status: ok"] * 200)
+
+    def test_plain_text_formats_are_extracted(self):
+        samples = {
+            "a.json": b'{"service": "api", "port": 8000}',
+            "a.yaml": b"service: api\nport: 8000",
+            "a.yml": b"services:\n  - api\n  - worker",
+            "a.log": b"2026-12-23 10:15:00 ERROR database timeout",
+        }
+
+        for name, content in samples.items():
+            with self.subTest(name=name):
+                sections, warnings = self.extract(name, content)
+
+                self.assertEqual(len(sections), 1)
+                self.assertEqual(sections[0]["content"], content.decode("utf-8"))
+                self.assertEqual(warnings, [])
+                
+    def test_large_log_is_chunked(self):
+        sections, _ = self.extract("a.log", b"ERROR disk full\n" * 500)
+
+        self.assertGreater(len(sections), 1)
+        for section in sections:
+            # Ponytail: split() counts words, and 350 is the chunk limit.
+            self.assertLessEqual(len(section["content"].split()), 350)
+
+    def test_non_utf8_file_uses_fallback(self):
+        # Ponytail: these bytes are not valid UTF-8, so Latin-1 is used.
+        sections, _ = self.extract("a.log", "café".encode("latin-1"))
+
+        self.assertEqual(sections[0]["content"], "café")
+
+    def test_empty_files_return_a_warning(self):
+        for name in ("a.csv", "a.log"):
+            with self.subTest(name=name):
+                sections, warnings = self.extract(name, b"")
+
+                self.assertEqual(sections, [])
+                self.assertEqual(len(warnings), 1)
 
 if __name__ == "__main__":
     unittest.main()
