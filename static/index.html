@@ -666,6 +666,22 @@
     .btn-cancel:hover { background: #1f2532; }
     .btn-confirm-delete { background: var(--accent-red); border: none; color: white; padding: 8px 16px; border-radius: 6px; font-weight: 600; font-size: 0.8rem; cursor: pointer; }
     .btn-confirm-delete:hover { background: #e03f3d; }
+
+    .auth-modal { width: 420px; }
+    .auth-hint { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 14px; line-height: 1.5; }
+    .auth-input {
+      width: 100%;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-bright);
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .auth-input:focus { border-color: var(--accent-blue); }
+    .auth-error { min-height: 18px; margin-top: 8px; font-size: 0.75rem; color: #ffa198; }
+    .auth-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
   </style>
 </head>
 <body>
@@ -690,6 +706,24 @@
         <button class="btn-cancel" onclick="closeWarningModal()">Cancel</button>
         <button class="btn-confirm-delete" id="btn-confirm-delete">Delete Document</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="auth-modal-overlay">
+    <div class="modal auth-modal">
+      <div class="modal-header">
+        <span>API Key Required</span>
+        <button class="modal-close" type="button" onclick="closeAuthModal()">&times;</button>
+      </div>
+      <div class="auth-hint">Enter the <code>MARCELINE_API_KEY</code> configured on this server to unlock chat, uploads, and controls.</div>
+      <form id="auth-form" onsubmit="submitApiKey(event)">
+        <input type="password" id="api-key-input" class="auth-input" placeholder="Enter MARCELINE_API_KEY..." autocomplete="current-password" />
+        <div class="auth-error" id="auth-error-msg"></div>
+        <div class="auth-actions">
+          <button class="btn-cancel" type="button" onclick="closeAuthModal()">Cancel</button>
+          <button class="btn-send" type="submit" id="btn-auth-submit">Unlock</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -777,6 +811,10 @@
           <div class="settings-row" style="margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 10px;">
             <button style="background: none; border: 1px solid var(--border-subtle); color: var(--text-main); padding: 4px 8px; border-radius: 3px; cursor: pointer; width: 100%; text-align: left; font-weight: 500;" onclick="openDocManager()">📂 Manage Uploaded Documents</button>
           </div>
+          <div class="settings-row" id="auth-settings-row" style="display: none; margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 10px; gap: 6px;">
+            <button style="background: none; border: 1px solid var(--border-subtle); color: var(--text-main); padding: 4px 8px; border-radius: 3px; cursor: pointer; flex: 1; text-align: left; font-weight: 500;" onclick="openAuthModal()">🔑 Set API Key</button>
+            <button style="background: none; border: 1px solid var(--border-subtle); color: var(--text-dim); padding: 4px 8px; border-radius: 3px; cursor: pointer;" onclick="clearStoredApiKey()">Clear</button>
+          </div>
         </div>
 
         <div class="log-list" id="log-list"></div>
@@ -857,12 +895,118 @@
   </div>
 
   <script>
+    const API_KEY_STORAGE_KEY = "marceline_api_key";
     let conversationHistory = [];
     let indexedFilesData = [];
     let maxSeqLength = 4096;
     let lastTurnBaseTokens = 0;
     let lastDroppedTurns = 0;
     let currentSearchMode = "off"; // "off" | "web" | "deep"
+    let authRequired = false;
+    let pendingInitialBriefing = true;
+
+    function getStoredApiKey() {
+      try {
+        return (localStorage.getItem(API_KEY_STORAGE_KEY) || "").trim();
+      } catch (err) {
+        return "";
+      }
+    }
+
+    function setStoredApiKey(key) {
+      try {
+        if (key) {
+          localStorage.setItem(API_KEY_STORAGE_KEY, key);
+        } else {
+          localStorage.removeItem(API_KEY_STORAGE_KEY);
+        }
+      } catch (err) {}
+      updateAuthSettingsUI();
+    }
+
+    function updateAuthSettingsUI() {
+      const row = document.getElementById("auth-settings-row");
+      if (!row) return;
+      row.style.display = (authRequired || getStoredApiKey()) ? "flex" : "none";
+    }
+
+    function openAuthModal(errorMessage = "") {
+      const overlay = document.getElementById("auth-modal-overlay");
+      const input = document.getElementById("api-key-input");
+      const errEl = document.getElementById("auth-error-msg");
+      if (errEl) errEl.textContent = errorMessage;
+      if (input) input.value = getStoredApiKey();
+      if (overlay) overlay.style.display = "flex";
+      if (input) setTimeout(() => input.focus(), 50);
+    }
+
+    function closeAuthModal() {
+      const overlay = document.getElementById("auth-modal-overlay");
+      if (overlay) overlay.style.display = "none";
+    }
+
+    function clearStoredApiKey() {
+      setStoredApiKey("");
+      if (authRequired) {
+        openAuthModal("Saved API key cleared. Enter MARCELINE_API_KEY to continue.");
+      } else {
+        showToast("API Key Cleared", "Saved API key removed from this browser.");
+      }
+    }
+
+    async function verifyApiKey(candidateKey) {
+      const res = await fetch("/v1/models", {
+        headers: candidateKey ? { "Authorization": `Bearer ${candidateKey}` } : {}
+      });
+      return res.ok;
+    }
+
+    async function submitApiKey(event) {
+      event.preventDefault();
+      const input = document.getElementById("api-key-input");
+      const errEl = document.getElementById("auth-error-msg");
+      const submitBtn = document.getElementById("btn-auth-submit");
+      const key = (input?.value || "").trim();
+      if (!key) {
+        if (errEl) errEl.textContent = "Please enter an API key.";
+        return;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      if (errEl) errEl.textContent = "";
+      try {
+        const valid = await verifyApiKey(key);
+        if (!valid) {
+          if (errEl) errEl.textContent = "Invalid API key. Check MARCELINE_API_KEY on the server.";
+          return;
+        }
+        setStoredApiKey(key);
+        closeAuthModal();
+        showToast("Authenticated", "API key saved for this browser.");
+        if (pendingInitialBriefing) {
+          pendingInitialBriefing = false;
+          triggerBriefing();
+        }
+      } catch (err) {
+        if (errEl) errEl.textContent = "Could not reach Marceline server to verify key.";
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+
+    async function apiFetch(url, options = {}) {
+      const headers = new Headers(options.headers || {});
+      const key = getStoredApiKey();
+      if (key && !headers.has("Authorization")) {
+        headers.set("Authorization", `Bearer ${key}`);
+      }
+      const response = await fetch(url, { ...options, headers });
+      if (response.status === 401) {
+        authRequired = true;
+        setStoredApiKey("");
+        openAuthModal("Authentication required. Enter your MARCELINE_API_KEY.");
+      }
+      return response;
+    }
 
     const SEARCH_MODE_META = {
       off: {
@@ -983,6 +1127,8 @@
         const res = await fetch("/api/status");
         if (!res.ok) return;
         const data = await res.json();
+        authRequired = Boolean(data.auth_required);
+        updateAuthSettingsUI();
         document.getElementById("kb-count").textContent = `${data.total_chunks} chunks`;
         if (typeof data.max_seq_length === "number" && data.max_seq_length > 0) {
           maxSeqLength = data.max_seq_length;
@@ -1043,26 +1189,56 @@
       } catch (err) {}
     }
 
+    async function initDashboard() {
+      pollAuditLogs();
+      await pollStatus();
+      if (!authRequired) {
+        pendingInitialBriefing = false;
+        setTimeout(triggerBriefing, 600);
+        return;
+      }
+      const savedKey = getStoredApiKey();
+      if (savedKey) {
+        try {
+          if (await verifyApiKey(savedKey)) {
+            pendingInitialBriefing = false;
+            setTimeout(triggerBriefing, 600);
+            return;
+          }
+        } catch (err) {}
+        setStoredApiKey("");
+        openAuthModal("Saved API key was rejected. Please re-enter MARCELINE_API_KEY.");
+        return;
+      }
+      openAuthModal();
+    }
+
     setInterval(pollAuditLogs, 5000);
     setInterval(pollStatus, 10000);
-    pollAuditLogs();
-    pollStatus();
 
     function toggleSettings() {
       document.getElementById("settings-drawer").classList.toggle("active");
     }
 
     async function updateRetention(seconds) {
-      await fetch("/api/logs/settings", {
+      const res = await apiFetch("/api/logs/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ retention_seconds: parseInt(seconds) })
       });
+      if (!res.ok) {
+        showToast("Settings Failed", "Could not update log retention settings.", "error");
+        return;
+      }
       pollAuditLogs();
     }
 
     async function clearLogs() {
-      await fetch("/api/logs/clear", { method: "POST" });
+      const res = await apiFetch("/api/logs/clear", { method: "POST" });
+      if (!res.ok) {
+        showToast("Clear Failed", "Could not clear audit logs.", "error");
+        return;
+      }
       pollAuditLogs();
     }
 
@@ -1122,8 +1298,8 @@
       `;
       
       try {
-        await fetch("/api/session/reset", { method: "POST" });
-        pollAuditLogs();
+        const res = await apiFetch("/api/session/reset", { method: "POST" });
+        if (res.ok) pollAuditLogs();
       } catch (err) {}
 
       showToast("Session Reset", "Conversation memory cleared; logged to audit timeline.");
@@ -1174,7 +1350,7 @@
       }, 250);
 
       try {
-        const res = await fetch("/api/upload", { method: "POST", body: formData });
+        const res = await apiFetch("/api/upload", { method: "POST", body: formData });
         const result = await res.json();
         
         clearInterval(progressInterval);
@@ -1384,8 +1560,8 @@
       submitMessage("[MORNING_BRIEFING]", "☕ Morning Briefing");
     }
 
-    // Auto-run the briefing once when the dashboard opens.
-    window.addEventListener("load", () => setTimeout(triggerBriefing, 600));
+    // Initialize dashboard status/auth check before running the auto-briefing.
+    window.addEventListener("load", initDashboard);
 
     async function submitMessage(overrideText, displayText) {
       const input = document.getElementById("prompt-input");
@@ -1442,11 +1618,22 @@
       scrollArea.scrollTop = scrollArea.scrollHeight;
 
       try {
-        const response = await fetch("/api/chat", {
+        const response = await apiFetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ message: text, history: conversationHistory, search_mode: currentSearchMode })
         });
+        if (!response.ok) {
+          let errDetail = `HTTP ${response.status}`;
+          try {
+            const errJson = await response.json();
+            if (errJson && errJson.detail) errDetail = errJson.detail;
+          } catch (_) {}
+          botBodyDiv.textContent = response.status === 401
+            ? "Authentication required. Enter MARCELINE_API_KEY and retry."
+            : `Error: ${errDetail}`;
+          return;
+        }
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder("utf-8");
@@ -1606,7 +1793,7 @@
       const fileToRemove = targetFileToDelete;
       
       try {
-        const res = await fetch(`/api/documents/${encodeURIComponent(fileToRemove)}`, { method: "DELETE" });
+        const res = await apiFetch(`/api/documents/${encodeURIComponent(fileToRemove)}`, { method: "DELETE" });
         const result = await res.json();
         
         if (res.ok) {
@@ -1628,7 +1815,11 @@
 
     async function shutdownCore() {
       if (!confirm("Terminate Marceline core daemon and release VRAM?")) return;
-      await fetch("/api/shutdown", { method: "POST" });
+      const res = await apiFetch("/api/shutdown", { method: "POST" });
+      if (!res.ok) {
+        showToast("Shutdown Failed", res.status === 401 ? "API key required to shut down Marceline." : `Server returned ${res.status}.`, "error");
+        return;
+      }
       document.body.innerHTML = "<div style='color:white;display:flex;height:100vh;align-items:center;justify-content:center;font-family:monospace;'>Core Offline. Safe to close window.</div>";
     }
 

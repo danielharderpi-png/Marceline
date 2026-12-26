@@ -241,7 +241,22 @@ class TestApiKeyAuthentication(unittest.TestCase):
         os.environ["MARCELINE_API_KEY"] = "super-secret-token"
         resp = self.client.get("/api/status")
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json()["status"], "online")
+        data = resp.json()
+        self.assertEqual(data["status"], "online")
+        self.assertTrue(data["auth_required"])
+
+        os.environ.pop("MARCELINE_API_KEY", None)
+        open_resp = self.client.get("/api/status")
+        self.assertEqual(open_resp.status_code, 200)
+        self.assertFalse(open_resp.json()["auth_required"])
+
+    def test_dashboard_html_serves_auth_prompt_without_leaking_key(self):
+        os.environ["MARCELINE_API_KEY"] = "super-secret-token"
+        resp = self.client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("super-secret-token", resp.text)
+        self.assertIn("auth-modal-overlay", resp.text)
+        self.assertIn("apiFetch(", resp.text)
 
     def test_valid_bearer_token_allows_v1_and_mutating_api_endpoints(self):
         os.environ["MARCELINE_API_KEY"] = "super-secret-token"

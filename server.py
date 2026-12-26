@@ -304,6 +304,7 @@ async def get_system_status():
         "max_seq_length": MAX_SEQ_LENGTH,
         "max_new_tokens": MAX_NEW_TOKENS,
         "lan_url": f"http://{get_lan_ip()}:{port}",
+        "auth_required": bool(get_configured_api_key()),
     }
 
 @app.get("/api/logs")
