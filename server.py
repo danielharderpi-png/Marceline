@@ -35,7 +35,7 @@ logging.getLogger("transformers").setLevel(logging.ERROR)
 
 MAX_SEQ_LENGTH = int(os.environ.get("MARCELINE_MAX_SEQ_LENGTH", "4096"))
 MAX_NEW_TOKENS = int(os.environ.get("MARCELINE_MAX_NEW_TOKENS", "768"))
-ALLOWED_EXTENSIONS = {".txt", ".md", ".pdf", ".docx"}
+ALLOWED_EXTENSIONS = {".txt", ".md", ".pdf", ".docx", ".csv", ".json", ".yaml", ".yml", ".log"}
 
 app = FastAPI(title="Marceline Local Core")
 
