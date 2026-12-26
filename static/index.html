@@ -800,7 +800,7 @@
 
       <div class="composer-wrapper">
         <div class="composer" id="drop-zone">
-          <div class="drag-notice">Drop PDF, DOCX, TXT, or MD to ingest into RAG</div>
+          <div class="drag-notice">Drop PDF, DOCX, TXT, MD, CSV, JSON, YAML, or LOG to ingest into RAG</div>
           <textarea 
             id="prompt-input" 
             placeholder="Query runbooks, SOPs, or attach files..."
@@ -1133,7 +1133,7 @@
       if (!fileList.length) return;
       
       const MAX_MB = 100;
-      const ALLOWED_EXT = ['.txt', '.md', '.pdf', '.docx'];
+      const ALLOWED_EXT = ['.txt', '.md', '.pdf', '.docx', '.csv', '.json', '.yaml', '.yml', '.log'];
       const formData = new FormData();
       let validFiles = 0;
 
@@ -1141,7 +1141,7 @@
         const ext = f.name.substring(f.name.lastIndexOf('.')).toLowerCase();
         
         if (!ALLOWED_EXT.includes(ext)) {
-          showToast("Upload Failed", `Unsupported file type: ${f.name}.<br><br><b>Fix:</b> TXT, MD, PDF, or DOCX only.`, "error");
+          showToast("Upload Failed", `Unsupported file type: ${f.name}.<br><br><b>Fix:</b> TXT, MD, PDF, DOCX, CSV, JSON, YAML, YML, or LOG only.`, "error");
           continue;
         }
         
