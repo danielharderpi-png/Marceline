@@ -77,6 +77,7 @@ python evaluate_benchmark.py              # 22-scenario adversarial RAG suite
 | `MARCELINE_NO_ADAPTER` | `0` | Set `1` to skip loading a local adapter |
 | `MARCELINE_MAX_SEQ_LENGTH` | `4096` | Context window budget for prompt pruning |
 | `MARCELINE_HOST` / `MARCELINE_PORT` | `127.0.0.1` / `8000` | Server bind address and port |
+| `MARCELINE_API_KEY` | *(unset)* | Optional Bearer token required on `/v1/*` and mutating `/api/*` endpoints (recommended when `MARCELINE_HOST=0.0.0.0`) |
 
 For Morning Briefing repos/feeds, copy `collectors_config.example.json` to `collectors_config.json` (and set `GITHUB_TOKEN` for private CI status).
 

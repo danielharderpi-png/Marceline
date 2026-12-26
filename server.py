@@ -1,5 +1,6 @@
 # server.py
 import asyncio
+import hmac
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ import uuid
 import warnings
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -53,6 +54,32 @@ if os.environ.get("MARCELINE_SKIP_STARTUP_LOAD", "").strip().lower() not in ("1"
     knowledge_col = get_or_create_collection(chroma_client)
 
 inference_lock = asyncio.Lock()
+
+
+def get_configured_api_key() -> str:
+    """Return the configured Bearer API key, or empty string if auth is disabled."""
+    return os.environ.get("MARCELINE_API_KEY", "").strip()
+
+
+async def require_api_key(request: Request) -> None:
+    """Enforce Bearer token auth on protected routes when MARCELINE_API_KEY is set."""
+    expected_key = get_configured_api_key()
+    if not expected_key:
+        return
+
+    auth_header = request.headers.get("Authorization", "")
+    scheme, _, token = auth_header.strip().partition(" ")
+    token = token.strip()
+    if (
+        scheme.lower() != "bearer"
+        or not token
+        or not hmac.compare_digest(token.encode("utf-8"), expected_key.encode("utf-8"))
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Unauthorized",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 PERSONA = (
     "You are Marceline, the user's daily engineering partner: a candid, pragmatic senior systems peer, "
@@ -241,7 +268,7 @@ async def serve_dashboard():
         },
     )
 
-@app.post("/api/shutdown")
+@app.post("/api/shutdown", dependencies=[Depends(require_api_key)])
 async def shutdown_core():
     threading.Thread(target=execute_delayed_shutdown, daemon=True).start()
     return {"status": "Core daemon shutting down and releasing VRAM..."}
@@ -277,6 +304,7 @@ async def get_system_status():
         "max_seq_length": MAX_SEQ_LENGTH,
         "max_new_tokens": MAX_NEW_TOKENS,
         "lan_url": f"http://{get_lan_ip()}:{port}",
+        "auth_required": bool(get_configured_api_key()),
     }
 
 @app.get("/api/logs")
@@ -287,7 +315,7 @@ async def get_audit_logs():
             "retention_seconds": log_retention_seconds
         }
 
-@app.post("/api/session/reset")
+@app.post("/api/session/reset", dependencies=[Depends(require_api_key)])
 async def reset_session_log(request: Request = None):
     client_ip = request.client.host if (request and request.client) else "127.0.0.1"
     with audit_lock:
@@ -300,7 +328,7 @@ async def reset_session_log(request: Request = None):
         })
     return {"status": "session_reset_logged"}
 
-@app.post("/api/logs/settings")
+@app.post("/api/logs/settings", dependencies=[Depends(require_api_key)])
 async def set_audit_retention(payload: RetentionPayload):
     global log_retention_seconds
     if payload.retention_seconds < 60:
@@ -308,7 +336,7 @@ async def set_audit_retention(payload: RetentionPayload):
     log_retention_seconds = payload.retention_seconds
     return {"status": "updated", "retention_seconds": log_retention_seconds}
 
-@app.post("/api/logs/clear")
+@app.post("/api/logs/clear", dependencies=[Depends(require_api_key)])
 async def clear_audit_logs():
     global audit_logs
     with audit_lock:
@@ -322,7 +350,7 @@ async def preview_document(filename: str):
         raise HTTPException(status_code=404, detail="File not found on disk.")
     return FileResponse(file_path)
 
-@app.delete("/api/documents/{filename}")
+@app.delete("/api/documents/{filename}", dependencies=[Depends(require_api_key)])
 async def delete_document(filename: str, request: Request = None):
     client_ip = request.client.host if (request and request.client) else "127.0.0.1"
     file_path = os.path.join(DOCS_DIR, filename)
@@ -348,7 +376,7 @@ async def delete_document(filename: str, request: Request = None):
         
     return {"status": "success", "deleted": filename, "purged_chunks": sync_result["purged"]}
 
-@app.post("/api/upload")
+@app.post("/api/upload", dependencies=[Depends(require_api_key)])
 async def upload_documents(files: List[UploadFile] = File(...), request: Request = None):
     saved_files = []
     client_ip = request.client.host if (request and request.client) else "127.0.0.1"
@@ -397,7 +425,7 @@ async def upload_documents(files: List[UploadFile] = File(...), request: Request
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
-@app.post("/api/chat")
+@app.post("/api/chat", dependencies=[Depends(require_api_key)])
 async def chat_endpoint(payload: ChatPayload, request: Request):
     user_input = payload.message.strip()
     client_ip = request.client.host if (request and request.client) else "127.0.0.1"
@@ -561,7 +589,7 @@ async def chat_endpoint(payload: ChatPayload, request: Request):
 # --------------------------------------------------------------------------- #
 # OpenAI-Compatible Local API (/v1/models, /v1/chat/completions)
 # --------------------------------------------------------------------------- #
-@app.get("/v1/models")
+@app.get("/v1/models", dependencies=[Depends(require_api_key)])
 async def openai_list_models():
     model_id = llm_backend.model_name if llm_backend else "marceline-local"
     return {
@@ -577,7 +605,7 @@ async def openai_list_models():
     }
 
 
-@app.post("/v1/chat/completions")
+@app.post("/v1/chat/completions", dependencies=[Depends(require_api_key)])
 async def openai_chat_completions(payload: OpenAIChatRequest):
     if llm_backend is None:
         raise HTTPException(status_code=503, detail="LLM backend is not initialized.")

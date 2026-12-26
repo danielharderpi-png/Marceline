@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import unittest
@@ -5,7 +6,9 @@ from unittest.mock import MagicMock, patch
 
 os.environ["MARCELINE_SKIP_STARTUP_LOAD"] = "1"
 
+from fastapi import HTTPException  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.requests import Request  # noqa: E402
 import benchmark_hardware  # noqa: E402
 import collectors  # noqa: E402
 import llm_backend  # noqa: E402
@@ -38,9 +41,15 @@ class FakeCollection:
 
 class TestMarcelineAPIAndBackends(unittest.TestCase):
     def setUp(self):
+        self._env_patch = patch.dict(os.environ, {}, clear=False)
+        self._env_patch.start()
+        os.environ.pop("MARCELINE_API_KEY", None)
         server.llm_backend = FakeBackend()
         server.knowledge_col = FakeCollection()
         self.client = TestClient(server.app)
+
+    def tearDown(self):
+        self._env_patch.stop()
 
     def test_status_endpoint_reports_backend_and_chunks(self):
         resp = self.client.get("/api/status")
@@ -135,6 +144,195 @@ class TestMarcelineAPIAndBackends(unittest.TestCase):
         self.assertEqual(cpu_row.count("|"), 7)
         self.assertIn("| Apple M2 |", cpu_row)
         self.assertIn("| N/A |", cpu_row)
+
+
+class TestApiKeyAuthentication(unittest.TestCase):
+    def setUp(self):
+        self._env_patch = patch.dict(os.environ, {}, clear=False)
+        self._env_patch.start()
+        os.environ.pop("MARCELINE_API_KEY", None)
+        server.llm_backend = FakeBackend()
+        server.knowledge_col = FakeCollection()
+        self.client = TestClient(server.app)
+
+    def tearDown(self):
+        self._env_patch.stop()
+
+    def test_open_access_when_api_key_unset_or_empty(self):
+        for configured in (None, "", "   "):
+            if configured is None:
+                os.environ.pop("MARCELINE_API_KEY", None)
+            else:
+                os.environ["MARCELINE_API_KEY"] = configured
+
+            with self.subTest(configured=configured):
+                self.assertEqual(self.client.get("/v1/models").status_code, 200)
+                self.assertEqual(
+                    self.client.post(
+                        "/v1/chat/completions",
+                        json={
+                            "model": "mock-qwen3-8b",
+                            "messages": [{"role": "user", "content": "ping"}],
+                            "stream": False,
+                        },
+                    ).status_code,
+                    200,
+                )
+                self.assertEqual(self.client.post("/api/session/reset").status_code, 200)
+
+    def test_protected_endpoints_return_401_without_or_with_wrong_key(self):
+        os.environ["MARCELINE_API_KEY"] = "super-secret-token"
+
+        protected_requests = [
+            ("GET", "/v1/models", {}),
+            (
+                "POST",
+                "/v1/chat/completions",
+                {
+                    "json": {
+                        "model": "mock-qwen3-8b",
+                        "messages": [{"role": "user", "content": "ping"}],
+                        "stream": False,
+                    }
+                },
+            ),
+            ("POST", "/api/chat", {"json": {"message": "hi"}}),
+            ("POST", "/api/upload", {}),
+            ("DELETE", "/api/documents/sop.md", {}),
+            ("POST", "/api/shutdown", {}),
+            ("POST", "/api/session/reset", {}),
+            ("POST", "/api/logs/settings", {"json": {"retention_seconds": 120}}),
+            ("POST", "/api/logs/clear", {}),
+        ]
+        bad_headers_cases = [
+            {},
+            {"Authorization": "Bearer wrong-token"},
+            {"Authorization": "Basic c3VwZXI6c2VjcmV0"},
+            {"Authorization": "Bearer "},
+            {"Authorization": "Bearer"},
+            {"Authorization": "Token super-secret-token"},
+        ]
+
+        for method, path, kwargs in protected_requests:
+            for headers in bad_headers_cases:
+                with self.subTest(method=method, path=path, headers=headers):
+                    resp = self.client.request(method, path, headers=headers, **kwargs)
+                    self.assertEqual(resp.status_code, 401)
+                    self.assertEqual(resp.headers.get("www-authenticate"), "Bearer")
+
+    def test_require_api_key_handles_non_ascii_token_safely(self):
+        os.environ["MARCELINE_API_KEY"] = "super-secret-token"
+        req = Request({"type": "http", "headers": [(b"authorization", "Bearer café".encode("latin-1"))]})
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(server.require_api_key(req))
+        self.assertEqual(ctx.exception.status_code, 401)
+        self.assertEqual(ctx.exception.headers.get("WWW-Authenticate"), "Bearer")
+
+    def test_api_key_comparison_uses_constant_time_hmac(self):
+        os.environ["MARCELINE_API_KEY"] = "super-secret-token"
+        with patch("server.hmac.compare_digest", wraps=server.hmac.compare_digest) as mock_cmp:
+            resp = self.client.get(
+                "/v1/models", headers={"Authorization": "Bearer super-secret-token"}
+            )
+            self.assertEqual(resp.status_code, 200)
+            mock_cmp.assert_called_once()
+
+    def test_read_only_status_endpoint_remains_open_when_key_set(self):
+        os.environ["MARCELINE_API_KEY"] = "super-secret-token"
+        resp = self.client.get("/api/status")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["status"], "online")
+        self.assertTrue(data["auth_required"])
+
+        os.environ.pop("MARCELINE_API_KEY", None)
+        open_resp = self.client.get("/api/status")
+        self.assertEqual(open_resp.status_code, 200)
+        self.assertFalse(open_resp.json()["auth_required"])
+
+    def test_dashboard_html_serves_auth_prompt_without_leaking_key(self):
+        os.environ["MARCELINE_API_KEY"] = "super-secret-token"
+        resp = self.client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn("super-secret-token", resp.text)
+        self.assertIn("auth-modal-overlay", resp.text)
+        self.assertIn("apiFetch(", resp.text)
+
+    def test_valid_bearer_token_allows_v1_and_mutating_api_endpoints(self):
+        os.environ["MARCELINE_API_KEY"] = "super-secret-token"
+        auth_headers = {"Authorization": "Bearer super-secret-token"}
+
+        models_resp = self.client.get("/v1/models", headers=auth_headers)
+        self.assertEqual(models_resp.status_code, 200)
+        self.assertEqual(models_resp.json()["data"][0]["id"], "mock-qwen3-8b")
+
+        chat_v1_resp = self.client.post(
+            "/v1/chat/completions",
+            headers=auth_headers,
+            json={
+                "model": "mock-qwen3-8b",
+                "messages": [{"role": "user", "content": "ping"}],
+                "stream": False,
+            },
+        )
+        self.assertEqual(chat_v1_resp.status_code, 200)
+        self.assertEqual(chat_v1_resp.json()["choices"][0]["message"]["content"], "Mock sync reply")
+
+        chat_v1_stream_resp = self.client.post(
+            "/v1/chat/completions",
+            headers=auth_headers,
+            json={
+                "model": "mock-qwen3-8b",
+                "messages": [{"role": "user", "content": "ping"}],
+                "stream": True,
+            },
+        )
+        self.assertEqual(chat_v1_stream_resp.status_code, 200)
+        self.assertIn("data: [DONE]", chat_v1_stream_resp.text)
+
+        chat_api_resp = self.client.post(
+            "/api/chat",
+            headers=auth_headers,
+            json={"message": "hello", "history": []},
+        )
+        self.assertEqual(chat_api_resp.status_code, 200)
+        self.assertIn("Hello ", chat_api_resp.text)
+
+        self.assertEqual(self.client.post("/api/session/reset", headers=auth_headers).status_code, 200)
+        self.assertEqual(
+            self.client.post(
+                "/api/logs/settings",
+                headers=auth_headers,
+                json={"retention_seconds": 120},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.client.post("/api/logs/clear", headers=auth_headers).status_code, 200)
+
+        with tempfile.TemporaryDirectory() as tmp_docs:
+            fake_sync = MagicMock(
+                return_value={"added": 1, "purged": 0, "warnings": [], "files": ["note.txt"]}
+            )
+            with patch.object(server, "DOCS_DIR", tmp_docs), patch.object(
+                server, "sync_docs_folder", fake_sync
+            ):
+                upload_resp = self.client.post(
+                    "/api/upload",
+                    headers=auth_headers,
+                    files={"files": ("note.txt", b"hello marceline", "text/plain")},
+                )
+                self.assertEqual(upload_resp.status_code, 200)
+                self.assertEqual(upload_resp.json()["uploaded_files"], ["note.txt"])
+
+                fake_sync.return_value = {"added": 0, "purged": 1, "warnings": [], "files": []}
+                delete_resp = self.client.delete("/api/documents/note.txt", headers=auth_headers)
+                self.assertEqual(delete_resp.status_code, 200)
+                self.assertEqual(delete_resp.json()["deleted"], "note.txt")
+
+        with patch("server.threading.Thread") as mock_thread:
+            shutdown_resp = self.client.post("/api/shutdown", headers=auth_headers)
+            self.assertEqual(shutdown_resp.status_code, 200)
+            mock_thread.assert_called_once()
 class TestStructuredFileExtraction(unittest.TestCase):
     def extract(self, filename, content):
         with tempfile.TemporaryDirectory() as folder:
