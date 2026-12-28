@@ -13,11 +13,11 @@ python -m unittest discover -s tests -v
 
 ## Submitting a Hardware Benchmark Row
 
-If you run Marceline on a consumer GPU (6 GB, 8 GB, 12 GB, Apple Silicon, or AMD), you can help others by adding your real numbers to the `README.md` Hardware Compatibility table:
+If you run Marceline on a consumer GPU (6 GB, 8 GB, 12 GB, Apple Silicon, or AMD), you can help others by sharing your real numbers in [Community Hardware Benchmarks (#1)](https://github.com/danielharderpi-png/Marceline/issues/1):
 
 1. Start Marceline (`python server.py`).
 2. Run `python benchmark_hardware.py`.
-3. Open a pull request adding the generated Markdown row to `README.md`.
+3. Post the generated Markdown row as a comment on Issue #1.
 
 ## Pull Request Guidelines
 

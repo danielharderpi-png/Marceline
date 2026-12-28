@@ -1,6 +1,5 @@
 # rag_manager.py
 
-import glob
 import hashlib
 import csv
 import io
@@ -320,14 +319,18 @@ def sync_docs_folder(collection, folder_path: str = DOCS_DIR) -> dict:
         os.makedirs(folder_path, exist_ok=True)
         return {"added": 0, "purged": 0, "warnings": [], "files": []}
 
-    supported_extensions = ("*.txt", "*.md", "*.pdf", "*.docx", "*.csv", "*.json", "*.yaml", "*.yml", "*.log")
+    supported_extensions = {".txt", ".md", ".pdf", ".docx", ".csv", ".json", ".yaml", ".yml", ".log"}
     disk_files = {}
-    for ext in supported_extensions:
-        for fpath in glob.glob(os.path.join(folder_path, ext)):
-            disk_files[os.path.basename(fpath)] = {
-                "path": fpath,
-                "hash": compute_file_hash(fpath)
-            }
+    for name in os.listdir(folder_path):
+        fpath = os.path.join(folder_path, name)
+        if not os.path.isfile(fpath):
+            continue
+        if os.path.splitext(name)[1].lower() not in supported_extensions:
+            continue
+        disk_files[name] = {
+            "path": fpath,
+            "hash": compute_file_hash(fpath)
+        }
 
     sync_warnings = []
     existing = collection.get(include=["metadatas"])
