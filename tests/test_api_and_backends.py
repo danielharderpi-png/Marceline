@@ -390,5 +390,82 @@ class TestStructuredFileExtraction(unittest.TestCase):
                 self.assertEqual(sections, [])
                 self.assertEqual(len(warnings), 1)
 
+    def test_sync_docs_folder_handles_uppercase_extensions(self):
+        class RecordingCollection:
+            def __init__(self):
+                self.records = {}
+
+            def get(self, include=None):
+                return {
+                    "ids": list(self.records.keys()),
+                    "metadatas": [v["meta"] for v in self.records.values()],
+                }
+
+            def delete(self, ids):
+                for cid in ids:
+                    self.records.pop(cid, None)
+
+            def upsert(self, ids, documents, metadatas):
+                for cid, doc, meta in zip(ids, documents, metadatas):
+                    self.records[cid] = {"doc": doc, "meta": meta}
+
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "NOTE.TXT"), "w", encoding="utf-8") as f:
+                f.write("Uppercase text document.")
+            with open(os.path.join(folder, "DATA.CSV"), "w", encoding="utf-8") as f:
+                f.write("host,status\nweb,ok\n")
+            with open(os.path.join(folder, "IGNORE.EXE"), "wb") as f:
+                f.write(b"binary")
+
+            col = RecordingCollection()
+            result = rag_manager.sync_docs_folder(col, folder_path=folder)
+
+            self.assertEqual(result["files"], ["DATA.CSV", "NOTE.TXT"])
+            self.assertEqual(result["added"], 2)
+
+
+class TestUploadValidation(unittest.TestCase):
+    def setUp(self):
+        self._env_patch = patch.dict(os.environ, {}, clear=False)
+        self._env_patch.start()
+        os.environ.pop("MARCELINE_API_KEY", None)
+        server.llm_backend = FakeBackend()
+        server.knowledge_col = FakeCollection()
+        self.client = TestClient(server.app)
+
+    def tearDown(self):
+        self._env_patch.stop()
+
+    def test_upload_unsupported_extension_returns_400(self):
+        with tempfile.TemporaryDirectory() as tmp_docs:
+            with patch.object(server, "DOCS_DIR", tmp_docs):
+                resp = self.client.post(
+                    "/api/upload",
+                    files={"files": ("bad.exe", b"mz", "application/octet-stream")},
+                )
+                self.assertEqual(resp.status_code, 400)
+                self.assertIn("Unsupported extension", resp.json()["detail"])
+                self.assertEqual(os.listdir(tmp_docs), [])
+
+    def test_upload_mixed_batch_rejects_without_partial_write(self):
+        with tempfile.TemporaryDirectory() as tmp_docs:
+            with patch.object(server, "DOCS_DIR", tmp_docs):
+                resp = self.client.post(
+                    "/api/upload",
+                    files=[
+                        ("files", ("good.txt", b"hello", "text/plain")),
+                        ("files", ("bad.exe", b"mz", "application/octet-stream")),
+                    ],
+                )
+                self.assertEqual(resp.status_code, 400)
+                self.assertEqual(os.listdir(tmp_docs), [])
+
+    def test_upload_missing_filename_returns_400(self):
+        fake_file = MagicMock()
+        fake_file.filename = None
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(server.upload_documents(files=[fake_file], request=None))
+        self.assertEqual(ctx.exception.status_code, 400)
+
 if __name__ == "__main__":
     unittest.main()

@@ -382,8 +382,12 @@ async def upload_documents(files: List[UploadFile] = File(...), request: Request
     client_ip = request.client.host if (request and request.client) else "127.0.0.1"
 
     try:
+        validated_files = []
         for file in files:
-            safe_filename = os.path.basename(file.filename)
+            raw_name = file.filename or ""
+            safe_filename = os.path.basename(raw_name).strip()
+            if not safe_filename:
+                raise HTTPException(status_code=400, detail="Missing filename in upload.")
             ext = os.path.splitext(safe_filename)[1].lower()
 
             if ext not in ALLOWED_EXTENSIONS:
@@ -391,7 +395,9 @@ async def upload_documents(files: List[UploadFile] = File(...), request: Request
                     status_code=400,
                     detail=f"Unsupported extension '{ext}'. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
                 )
+            validated_files.append((file, safe_filename))
 
+        for file, safe_filename in validated_files:
             dest_path = os.path.join(DOCS_DIR, safe_filename)
             with open(dest_path, "wb") as buffer:
                 while chunk := await file.read(1024 * 1024):
@@ -420,6 +426,8 @@ async def upload_documents(files: List[UploadFile] = File(...), request: Request
             "collection_count": knowledge_col.count(),
             "indexed_files": sync_result["files"]
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print("[Upload Exception Traceback]:")
         traceback.print_exc()

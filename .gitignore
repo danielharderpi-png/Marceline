@@ -1,4 +1,5 @@
 # Virtual Environment & Python internals
+.venv/
 venv/
 env/
 __pycache__/
@@ -28,8 +29,8 @@ chroma_db/
 *.db
 
 # Training Data & Fine-Tuning Artifacts
-training_data.jsonl
 *.jsonl
+!training_data.jsonl
 
 # Benchmarking & Validation Run Artifacts
 benchmark_results.json
